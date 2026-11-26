@@ -103,6 +103,8 @@
   <script>
     (() => {
       const STORAGE_KEY = 'world-clock-zones-v1';
+      const MAX_CLOCKS = 30;
+      const MAX_STORAGE_CHARS = 4096;
       const DEFAULT_ZONES = ['America/Los_Angeles', 'America/New_York', 'Europe/London', 'Asia/Tokyo'];
       const FALLBACK_ZONES = [
         'Africa/Cairo', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/New_York',
@@ -118,17 +120,28 @@
       let zones = loadZones();
       let timer;
 
-      function loadZones() {
+      function availableZones() {
         try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-          if (Array.isArray(saved) && saved.every(zone => isValidZone(zone))) return [...new Set(saved)];
-        } catch (_) { /* Use defaults if storage is unavailable or invalid. */ }
-        return DEFAULT_ZONES;
+          if (typeof Intl.supportedValuesOf === 'function') {
+            return new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
+          }
+        } catch (_) { /* Use the small built-in list if the browser API fails. */ }
+        return new Set(FALLBACK_ZONES);
       }
 
-      function isValidZone(zone) {
-        try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; }
-        catch (_) { return false; }
+      function loadZones() {
+        const allowed = availableZones();
+        const defaults = DEFAULT_ZONES.filter(zone => allowed.has(zone)).slice(0, MAX_CLOCKS);
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw || raw.length > MAX_STORAGE_CHARS) return defaults;
+          const saved = JSON.parse(raw);
+          if (!Array.isArray(saved)) return defaults;
+          return [...new Set(saved.filter(zone =>
+            typeof zone === 'string' && zone.length <= 100 && allowed.has(zone)
+          ))].slice(0, MAX_CLOCKS);
+        } catch (_) { /* Use defaults if storage is unavailable or invalid. */ }
+        return defaults;
       }
 
       function cityName(zone) {
@@ -137,7 +150,9 @@
       }
 
       function saveZones() {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(zones)); } catch (_) { /* Clock still works without storage. */ }
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(zones.slice(0, MAX_CLOCKS)));
+        } catch (_) { /* Clock still works without storage. */ }
       }
 
       function render() {
@@ -192,35 +207,35 @@
       }
 
       function populateZones() {
-        let available = FALLBACK_ZONES;
-        if (typeof Intl.supportedValuesOf === 'function') {
-          available = [...new Set([...Intl.supportedValuesOf('timeZone'), 'UTC'])];
-        }
+        const allowed = availableZones();
+        const available = [...allowed].filter(zone => !zones.includes(zone));
         select.replaceChildren();
-        available.filter(zone => !zones.includes(zone)).forEach(zone => {
+        available.forEach(zone => {
           const option = document.createElement('option');
           option.value = zone;
           option.textContent = `${cityName(zone)} — ${zone}`;
           select.append(option);
         });
-        if (!select.options.length) {
+        if (zones.length >= MAX_CLOCKS || !select.options.length) {
           const option = document.createElement('option');
-          option.textContent = 'All available clocks have been added';
+          option.textContent = zones.length >= MAX_CLOCKS ? 'Maximum number of clocks reached' : 'All available clocks have been added';
           option.disabled = true;
+          option.selected = true;
           select.append(option);
         }
       }
 
       document.getElementById('add-clock').addEventListener('click', () => {
         populateZones();
-        if (select.options[0]?.disabled) return;
+        if (zones.length >= MAX_CLOCKS || select.options[0]?.disabled) return;
         dialog.showModal();
       });
       document.getElementById('cancel-dialog').addEventListener('click', () => dialog.close());
       document.getElementById('zone-form').addEventListener('submit', event => {
         event.preventDefault();
-        if (select.value && !zones.includes(select.value)) {
-          zones.push(select.value);
+        const selectedZone = select.value;
+        if (zones.length < MAX_CLOCKS && availableZones().has(selectedZone) && !zones.includes(selectedZone)) {
+          zones.push(selectedZone);
           saveZones();
           render();
         }
