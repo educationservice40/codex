@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131e">
+  <title>World Clock</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #10131e;
+      color: #f4f5fb;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --muted: #9ba2b8;
+      --line: rgba(255,255,255,.09);
+      --accent: #9e8cff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background: radial-gradient(ellipse at 50% -20%, #282044 0, #151725 42%, #10131e 78%);
+    }
+    .shell { width: min(1050px, calc(100% - 40px)); margin: 0 auto; padding: 62px 0 48px; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 34px; }
+    .eyebrow { color: #b6aaff; text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; font-weight: 700; }
+    h1 { margin: 8px 0 0; font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -.055em; }
+    .subtitle { color: var(--muted); margin: 9px 0 0; }
+    .controls { display: flex; gap: 10px; align-items: center; }
+    button, select { font: inherit; color: inherit; }
+    .toggle, .add-button {
+      border: 1px solid var(--line); background: rgba(255,255,255,.055); border-radius: 12px;
+      padding: 11px 14px; cursor: pointer; transition: background .2s, border-color .2s;
+    }
+    .toggle:hover, .add-button:hover { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.2); }
+    .toggle { min-width: 62px; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
+    .clock-card {
+      position: relative; overflow: hidden; min-height: 190px; padding: 22px 23px;
+      border: 1px solid var(--line); border-radius: 18px;
+      background: linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+      box-shadow: 0 12px 35px rgba(0,0,0,.12);
+    }
+    .clock-card::after { content: ""; position: absolute; width: 120px; height: 120px; right: -48px; bottom: -60px; border-radius: 50%; background: rgba(158,140,255,.10); filter: blur(2px); pointer-events: none; }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .city { margin: 0; font-size: 1.08rem; font-weight: 650; }
+    .zone { margin: 5px 0 0; color: var(--muted); font-size: .82rem; }
+    .remove { border: 0; background: transparent; color: #858ba0; cursor: pointer; font-size: 1.2rem; line-height: 1; padding: 2px 4px; }
+    .remove:hover { color: #fff; }
+    .time { margin-top: 21px; font-variant-numeric: tabular-nums; letter-spacing: -.055em; font-size: clamp(2.15rem, 5vw, 2.85rem); font-weight: 580; line-height: 1; }
+    .date-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: .85rem; }
+    .day { color: #d3ccff; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+    .add-row { display: flex; justify-content: center; margin-top: 22px; }
+    .add-button { display: inline-flex; align-items: center; gap: 8px; color: #d9d3ff; }
+    .add-button span { font-size: 1.25rem; line-height: .8; }
+    .empty { color: var(--muted); text-align: center; padding: 35px 10px; }
+    dialog { width: min(440px, calc(100% - 32px)); padding: 24px; color: inherit; background: #1b1d2b; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 80px #0009; }
+    dialog::backdrop { background: #070811bb; backdrop-filter: blur(4px); }
+    dialog h2 { margin: 0 0 6px; letter-spacing: -.03em; }
+    dialog p { color: var(--muted); margin: 0 0 18px; font-size: .9rem; }
+    .field-label { display: block; margin-bottom: 7px; color: #c5c9d8; font-size: .83rem; }
+    select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #25283a; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
+    .dialog-actions button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: #292b3d; cursor: pointer; }
+    .dialog-actions .primary { color: #171322; background: #b8aaff; border-color: #b8aaff; font-weight: 700; }
+    button:focus-visible, select:focus-visible { outline: 2px solid #b8aaff; outline-offset: 3px; }
+    footer { margin-top: 30px; text-align: center; color: #72798f; font-size: .78rem; }
+    @media (max-width: 620px) { .shell { padding-top: 38px; } header { align-items: flex-start; flex-direction: column; } .controls { align-self: flex-end; margin-top: -6px; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <div class="eyebrow">A little perspective</div>
+        <h1>World Clock</h1>
+        <p class="subtitle">The right now, around the world.</p>
+      </div>
+      <div class="controls">
+        <button class="toggle" id="format-toggle" type="button" aria-label="Switch time format">24H</button>
+      </div>
+    </header>
+    <section class="grid" id="clock-grid" aria-label="World clocks" aria-live="polite"></section>
+    <div class="add-row"><button class="add-button" id="add-clock" type="button"><span aria-hidden="true">+</span> Add a time zone</button></div>
+    <footer>Times update automatically using your device's clock.</footer>
+  </main>
+
+  <dialog id="zone-dialog" aria-labelledby="dialog-title">
+    <form method="dialog" id="zone-form">
+      <h2 id="dialog-title">Add a time zone</h2>
+      <p>Choose a city to add to your clocks.</p>
+      <label class="field-label" for="zone-select">Time zone</label>
+      <select id="zone-select" required></select>
+      <div class="dialog-actions">
+        <button value="cancel" type="button" id="cancel-dialog">Cancel</button>
+        <button class="primary" value="add" type="submit">Add clock</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'world-clock-zones-v1';
+      const DEFAULT_ZONES = ['America/Los_Angeles', 'America/New_York', 'Europe/London', 'Asia/Tokyo'];
+      const FALLBACK_ZONES = [
+        'Africa/Cairo', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/New_York',
+        'America/Sao_Paulo', 'Asia/Dubai', 'Asia/Hong_Kong', 'Asia/Kolkata', 'Asia/Seoul', 'Asia/Singapore',
+        'Asia/Tokyo', 'Australia/Melbourne', 'Australia/Sydney', 'Europe/Berlin', 'Europe/London',
+        'Europe/Paris', 'Pacific/Auckland', 'UTC'
+      ];
+      const grid = document.getElementById('clock-grid');
+      const dialog = document.getElementById('zone-dialog');
+      const select = document.getElementById('zone-select');
+      const formatButton = document.getElementById('format-toggle');
+      let use24Hour = true;
+      let zones = loadZones();
+      let timer;
+
+      function loadZones() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (Array.isArray(saved) && saved.every(zone => isValidZone(zone))) return [...new Set(saved)];
+        } catch (_) { /* Use defaults if storage is unavailable or invalid. */ }
+        return DEFAULT_ZONES;
+      }
+
+      function isValidZone(zone) {
+        try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; }
+        catch (_) { return false; }
+      }
+
+      function cityName(zone) {
+        if (zone === 'UTC') return 'UTC';
+        return zone.split('/').pop().replace(/_/g, ' ');
+      }
+
+      function saveZones() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(zones)); } catch (_) { /* Clock still works without storage. */ }
+      }
+
+      function render() {
+        grid.replaceChildren();
+        if (!zones.length) {
+          const empty = document.createElement('p');
+          empty.className = 'empty';
+          empty.textContent = 'No clocks yet. Add a time zone to get started.';
+          grid.append(empty);
+        }
+        const now = new Date();
+        zones.forEach((zone, index) => {
+          const card = document.createElement('article');
+          card.className = 'clock-card';
+          const top = document.createElement('div');
+          top.className = 'card-top';
+          const titleGroup = document.createElement('div');
+          const city = document.createElement('h2');
+          city.className = 'city';
+          city.textContent = cityName(zone);
+          const zoneLabel = document.createElement('p');
+          zoneLabel.className = 'zone';
+          zoneLabel.textContent = zone.replace(/_/g, ' ');
+          titleGroup.append(city, zoneLabel);
+          const remove = document.createElement('button');
+          remove.className = 'remove';
+          remove.type = 'button';
+          remove.textContent = '×';
+          remove.setAttribute('aria-label', `Remove ${cityName(zone)} clock`);
+          remove.addEventListener('click', () => { zones.splice(index, 1); saveZones(); render(); });
+          top.append(titleGroup, remove);
+
+          const time = document.createElement('div');
+          time.className = 'time';
+          time.setAttribute('aria-label', `Current time in ${cityName(zone)}`);
+          time.textContent = new Intl.DateTimeFormat(undefined, {
+            timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !use24Hour
+          }).format(now);
+          const dateRow = document.createElement('div');
+          dateRow.className = 'date-row';
+          const date = document.createElement('span');
+          date.textContent = new Intl.DateTimeFormat(undefined, {
+            timeZone: zone, weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'
+          }).format(now);
+          const day = document.createElement('span');
+          day.className = 'day';
+          day.textContent = new Intl.DateTimeFormat('en', { timeZone: zone, weekday: 'short' }).format(now);
+          dateRow.append(date, day);
+          card.append(top, time, dateRow);
+          grid.append(card);
+        });
+      }
+
+      function populateZones() {
+        let available = FALLBACK_ZONES;
+        if (typeof Intl.supportedValuesOf === 'function') {
+          available = [...new Set([...Intl.supportedValuesOf('timeZone'), 'UTC'])];
+        }
+        select.replaceChildren();
+        available.filter(zone => !zones.includes(zone)).forEach(zone => {
+          const option = document.createElement('option');
+          option.value = zone;
+          option.textContent = `${cityName(zone)} — ${zone}`;
+          select.append(option);
+        });
+        if (!select.options.length) {
+          const option = document.createElement('option');
+          option.textContent = 'All available clocks have been added';
+          option.disabled = true;
+          select.append(option);
+        }
+      }
+
+      document.getElementById('add-clock').addEventListener('click', () => {
+        populateZones();
+        if (select.options[0]?.disabled) return;
+        dialog.showModal();
+      });
+      document.getElementById('cancel-dialog').addEventListener('click', () => dialog.close());
+      document.getElementById('zone-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (select.value && !zones.includes(select.value)) {
+          zones.push(select.value);
+          saveZones();
+          render();
+        }
+        dialog.close();
+      });
+      formatButton.addEventListener('click', () => {
+        use24Hour = !use24Hour;
+        formatButton.textContent = use24Hour ? '24H' : '12H';
+        formatButton.setAttribute('aria-label', `Switch to ${use24Hour ? '12' : '24'} hour time`);
+        render();
+      });
+      render();
+      timer = window.setInterval(render, 1000);
+      window.addEventListener('pagehide', () => window.clearInterval(timer), { once: true });
+    })();
+  </script>
+</body>
+</html>
